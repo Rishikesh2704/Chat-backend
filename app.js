@@ -84,8 +84,10 @@ io.on("connection", (socket) => {
   users[socket.handshake.query.userId] = socket.id;
   socket.on("connected", () => {
     io.emit("Online_Users", users);
+    console.log("Online Socket: ", users);
   });
 
+  socket.on('connect_error', (error) =>  console.log("Connect Error", error))
   socket.on('connect_error', (error) =>  console.log("Connect Error", error))
 
   socket.on("join_callRoom", async ({ roomId, username, callId }) => {
