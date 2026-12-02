@@ -81,14 +81,14 @@ app.post("/users/publicKey", verifyToken, async (req, res) => {
 
 let users = {};
 io.on("connection", (socket) => {
-  users[socket.handshake.query.userId] = socket.id;
+  console.log("Io-Sockets: ", users);
   socket.on("connected", () => {
+    users[socket.handshake.query.userId] = socket.id;
     io.emit("Online_Users", users);
-    console.log("Online Socket: ", users);
+    console.log("Socket-Sockets: ", users);
   });
 
-  socket.on('connect_error', (error) =>  console.log("Connect Error", error))
-  socket.on('connect_error', (error) =>  console.log("Connect Error", error))
+  socket.on("connect_error", (error) => console.log("Connect Error", error));
 
   socket.on("join_callRoom", async ({ roomId, username, callId }) => {
     socket.join(roomId);
@@ -98,7 +98,7 @@ io.on("connection", (socket) => {
       },
       {
         $set: {
-          callState:'answered'
+          callState: "answered",
         },
       },
     );
@@ -117,14 +117,14 @@ io.on("connection", (socket) => {
   });
 
   socket.on("CallRequest_Rejected", async ({ to, user, callId }) => {
-   await Call.findOneAndUpdate(
+    await Call.findOneAndUpdate(
       {
         _id: callId,
       },
       {
         $set: {
           isActive: false,
-          callState:'declined'
+          callState: "declined",
         },
       },
     );
@@ -147,7 +147,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("end_Call", async ({ roomId, callId }) => {
-    console.log("Call id", callId)
+    console.log("Call id", callId);
     const callLog = await Call.findOneAndUpdate(
       {
         _id: callId,
@@ -312,8 +312,7 @@ io.on("connection", (socket) => {
     io.emit("AfterDisconnection_Online_Users", users);
   });
 
-  socket.on('reconnect ', (error) =>  console.log("ReConnect:", error))
-
+  socket.on("reconnect ", (error) => console.log("ReConnect:", error));
 });
 
 server.listen(PORT, () => {
