@@ -86,6 +86,8 @@ io.on("connection", (socket) => {
     io.emit("Online_Users", users);
   });
 
+  socket.on('connect_error', (error) =>  console.log("Connect Error", error))
+
   socket.on("join_callRoom", async ({ roomId, username, callId }) => {
     socket.join(roomId);
     await Call.findOneAndUpdate(
@@ -304,9 +306,12 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     delete users[socket.handshake.query.userId];
-    // console.log("After Disconnected:", users);
+    console.log("After Disconnected:", users);
     io.emit("AfterDisconnection_Online_Users", users);
   });
+
+  socket.on('reconnect ', (error) =>  console.log("ReConnect:", error))
+
 });
 
 server.listen(PORT, () => {

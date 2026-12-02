@@ -18,6 +18,8 @@ const io = new Server(server, {
     maxDisconnectionDuration: 2 * 60 * 1000,
     skipMiddlewares: false,
   },
+  pingTimeout: 60000,
+  pingInterval: 25000,
 });
 
 export { io, app, server };
