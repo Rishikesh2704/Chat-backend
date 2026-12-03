@@ -307,8 +307,8 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("disconnect", () => {
-
+  socket.on("disconnect", (reason) => {
+    console.log("Disconnecting Reason: ", reason);
     console.log("Before Disconnected:", users);
     delete users[socket.handshake.query.userId];
     console.log("After Disconnected:", users);
