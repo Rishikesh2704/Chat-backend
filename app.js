@@ -308,6 +308,8 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
+
+    console.log("Before Disconnected:", users);
     delete users[socket.handshake.query.userId];
     console.log("After Disconnected:", users);
     io.emit("AfterDisconnection_Online_Users", users);
