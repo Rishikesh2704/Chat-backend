@@ -83,9 +83,10 @@ let users = {};
 io.on("connection", (socket) => {
   console.log("Io-Sockets: ", users);
   socket.on("connected", () => {
+    console.log("Socket-before: ", users);
     users[socket.handshake.query.userId] = socket.id;
     io.emit("Online_Users", users);
-    console.log("Socket-Sockets: ", users);
+    console.log("Socket-after: ", users);
   });
 
   socket.on("connect_error", (error) => console.log("Connect Error", error));
