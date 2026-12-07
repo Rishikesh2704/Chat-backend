@@ -81,7 +81,6 @@ app.post("/users/publicKey", verifyToken, async (req, res) => {
 
 let users = {};
 io.on("connection", (socket) => {
-  console.log("Io-Sockets: ", users);
   socket.on("connected", () => {
     console.log("Socket-before: ", users);
     users[socket.handshake.query.userId] = socket.id;
@@ -108,12 +107,13 @@ io.on("connection", (socket) => {
       .emit("user_joined", { socketId: socket.id, username, callId });
   });
 
-  socket.on("Call_Request", ({ to, roomId, user, callId }) => {
+  socket.on("Call_Request", ({ to, roomId, user, callId, callType }) => {
     io.to(to).emit("Call_Request", {
       from: socket.id,
       roomId,
       user,
       callId,
+      callType,
     });
   });
 

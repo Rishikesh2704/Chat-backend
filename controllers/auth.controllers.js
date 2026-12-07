@@ -168,12 +168,12 @@ export const loginContoller = [
         userAgent: req.headers["user-agent"],
       });
       await Session.save();
-
       return res.status(200).send({
         message: "Logged In!",
         user: user,
         refreshToken: refToken,
       });
+
     } catch (error) {
       console.log(error);
       res.status(500).send({ error: error });

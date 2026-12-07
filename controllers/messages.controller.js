@@ -13,19 +13,6 @@ dotenv.config();
 export const getUsersController = async (req, res) => {
   try {
     const { id } = req.user;
-    // const dist = await messageModel
-    //   .find({ receiverId: id })
-    //   .select("senderId")
-    //   .distinct("senderId");
-    // const Results = await Promise.all(
-    //   dist.map((friend) => {
-    //     const fri = User.find({ _id: friend._id.toString() }).select(
-    //       "-password",
-    //     );
-    //     return fri;
-    //   }),
-    // );
-    // const Friends = [...(Results[0] || [])];
     const conversations = await Conversations.find({
       participants: id,
     }).populate([
@@ -35,7 +22,7 @@ export const getUsersController = async (req, res) => {
 
     const Groups = await groupModel.find({ members: id });
 
-    res.status(200).send({ Groups, Conversations: conversations });
+    return res.status(200).send({ Groups, Conversations: conversations });
   } catch (error) {
     console.log(error);
     res.status(500).json({
@@ -79,7 +66,13 @@ export const sendMessagesController = async (req, res) => {
   try {
     const { _id: senderId } = req.user;
     const { userId: receiverId } = req.params;
-    const { message, key, iv, receiverSocketId, conversationId = null } = req.body;
+    const {
+      message,
+      key,
+      iv,
+      receiverSocketId,
+      conversationId = null,
+    } = req.body;
     let imageUrl;
     if (req.file) {
       const response = await uploadFile(req.file?.buffer);
@@ -96,7 +89,7 @@ export const sendMessagesController = async (req, res) => {
         senderId: senderId,
         message: message,
         messageType,
-        messageIv:iv,
+        messageIv: iv,
       },
       unreadMessagesCount: { [senderId]: 0, [receiverId]: 1 },
     });
@@ -109,12 +102,12 @@ export const sendMessagesController = async (req, res) => {
               message: message,
               senderId: senderId,
               messageType: messageType,
-              messageIv:iv,
+              messageIv: iv,
             },
           },
-          $inc:{
-            [`unreadMessagesCount.${receiverId}`]:1
-          }
+          $inc: {
+            [`unreadMessagesCount.${receiverId}`]: 1,
+          },
         },
         { returnDocument: "after" },
       );
