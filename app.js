@@ -66,7 +66,7 @@ app.post("/users/publicKey", verifyToken, async (req, res) => {
       user,
       publicKey: publicKey,
     });
-
+    
     if (publicKeyResponse) {
       await publicKeyResponse.save();
     }
@@ -82,7 +82,7 @@ app.post("/users/publicKey", verifyToken, async (req, res) => {
 let users = {};
 io.on("connection", (socket) => {
   socket.on("connected", () => {
-    console.log("Socket-before: ", users);
+    // console.log("Socket-before: ", users);
     users[socket.handshake.query.userId] = socket.id;
     io.emit("Online_Users", users);
     console.log("Socket-after: ", users);
@@ -308,8 +308,8 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", (reason) => {
-    console.log("Disconnecting Reason: ", reason);
-    console.log("Before Disconnected:", users);
+    // console.log("Disconnecting Reason: ", reason);
+    // console.log("Before Disconnected:", users);
     delete users[socket.handshake.query.userId];
     console.log("After Disconnected:", users);
     io.emit("AfterDisconnection_Online_Users", users);

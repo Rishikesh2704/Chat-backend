@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 
 export const createToken = async (userId, res) => {
   const token = jwt.sign({ userId }, process.env.JWT_ACCESS_TOKEN_SECRET, {
-    expiresIn: "1m",
+    expiresIn: "30s",
   });
   res.cookie("accessToken", token, {
     maxAge: 1000 * 60 * 60 * 24,
