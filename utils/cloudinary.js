@@ -12,6 +12,7 @@ export const uploadFile = async (file) => {
     cloudinary.uploader.upload_stream(
     {
       folder: "/uploads/profiles/",
+      resource_type:"auto"
     },
     (error, result) => {
       if (error) {

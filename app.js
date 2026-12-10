@@ -34,6 +34,9 @@ app.use(cors(corsOptions));
 app.use(express.json({ extended: false }));
 app.use(cookies());
 
+let users = {};
+
+
 app.get("/", (req, res) => {
   res.send("<h2>Hello</h2>");
 });
@@ -79,7 +82,6 @@ app.post("/users/publicKey", verifyToken, async (req, res) => {
   }
 });
 
-let users = {};
 io.on("connection", (socket) => {
   socket.on("connected", () => {
     // console.log("Socket-before: ", users);

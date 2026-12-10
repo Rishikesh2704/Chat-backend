@@ -8,7 +8,7 @@ const messagesRouter = Router();
 messagesRouter.get('/users', verifyToken , getUsersController)
 messagesRouter.get('/:userId/:skipDocuments', verifyToken, getMessagesController)
 
-messagesRouter.post('/sendMessage/:userId', [verifyToken, upload.single('image')], sendMessagesController)
+messagesRouter.post('/sendMessage/:userId', [verifyToken, upload.single('fileBlob')], sendMessagesController)
 
 messagesRouter.delete('/deleteMessage/:messageId', verifyToken, deleteMessageController)
 

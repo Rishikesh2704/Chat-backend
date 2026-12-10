@@ -31,7 +31,7 @@ const conversationSchema = new mongoose.Schema(
         senderId: { type: mongoose.Types.ObjectId, ref: "User" },
         messageType: {
           type: String,
-          enum: ["text", "image", "video", "document"],
+          enum: ["text", "image", "video", "document", 'text/image'],
         },
         messageIv:String,
       },

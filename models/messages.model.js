@@ -5,38 +5,41 @@ import { Conversations } from "./conversation.model.js";
 const messagesSchema = new mongoose.Schema(
   {
     conversationId: {
-      type: mongoose.Types.ObjectId,
+      type: mongoose.Schema.Types.ObjectId,
       ref: Conversations,
     },
     senderId: {
-      type: mongoose.Types.ObjectId,
+      type: mongoose.Schema.Types.ObjectId,
       ref: User,
       required: true,
     },
     receiverId: {
-      type: mongoose.Types.ObjectId,
+      type: mongoose.Schema.Types.ObjectId,
       ref: User,
       required: true,
     },
     messageType: {
       type: String,
-      enum: ["text", "image", "video", "document"],
+      enum: ["text", "image", "video", "document", 'text/image'],
       default: "text",
-      required:true
+      required: true,
     },
     messageContent: {
-      type: String, 
+      type: String,
     },
-    iv:{
-      type:String,
+    iv: {
+      type: String,
     },
     seen: {
       type: Boolean,
-      default: [""],
+      default: false,
     },
-    image: {
-      type: String,
-      default: "",
+    file: {
+      name: { type: String },
+      url: { type: String },
+      type: { type: String },
+      size: { type: Number },
+      default: {},
     },
     reactions: {
       type: String,

@@ -72,16 +72,26 @@ export const sendMessagesController = async (req, res) => {
       iv,
       receiverSocketId,
       conversationId = null,
+      fileType,
+      fileName,
+      fileSize,
     } = req.body;
-    let imageUrl;
+
+    let fileObj;
     if (req.file) {
       const response = await uploadFile(req.file?.buffer);
-      imageUrl = response.secure_url;
+      fileObj = {
+        name: fileName,
+        url: response.secure_url,
+        type: fileType,
+        size: +fileSize,
+      };
     }
-    const messageType = imageUrl !== undefined ? "image" : "text";
-    // const count = (
-    //   await messageModel.find({ senderId, receiverId, seen: false })
-    // ).length;
+    console.log("File Type: ", typeof fileType);
+    let messageType = req.file ? fileType.split("/")[0] : "text";
+    if (message && req.file) {
+      messageType = `text/${fileType.split("/")[0]}`;
+    }
 
     let conversation = new Conversations({
       participants: [senderId, receiverId],
@@ -115,7 +125,7 @@ export const sendMessagesController = async (req, res) => {
 
     conversation.populate("participants", "username profile");
     await conversation.save();
-
+    console.log("File Obj: ", fileObj, "\nMessage Type: ", messageType);
     const newMessage = new messageModel({
       senderId,
       receiverId,
@@ -124,7 +134,7 @@ export const sendMessagesController = async (req, res) => {
       messageContent: message,
       iv,
       seen: false,
-      image: imageUrl,
+      file: fileObj,
       reactions: "",
     });
 
@@ -155,7 +165,7 @@ export const sendMessagesController = async (req, res) => {
       conversation,
     });
   } catch (error) {
-    console.log("Throw Error:", error);
+    console.log("Error:", error);
     res.status(500).json({
       Message: error.message || "Couldn't Send Message",
       error,
@@ -167,6 +177,7 @@ export const deleteMessageController = async (req, res) => {
   try {
     const { _id: userId } = req.user;
     const { messageId } = req.params;
+    const { receiverSocketId } = req.body;
     const deletedMessage = await messageModel.findOneAndDelete(
       {
         $and: [{ senderId: userId }, { _id: messageId }],
@@ -182,16 +193,26 @@ export const deleteMessageController = async (req, res) => {
     const lastMessage = (
       await messageModel
         .find({
-          $and: [
-            { senderId: userId },
-            { receiverId: deletedMessage.receiverId },
+          $or: [
+            {
+              $or: [
+                { senderId: userId },
+                { receiverId: deletedMessage.receiverId },
+              ],
+            },
+            {
+              $or: [
+                { senderId: deletedMessage.receiverId  },
+                { receiverId: userId},
+              ],
+            },
           ],
         })
         .sort({ createdAt: -1 })
         .limit(1)
     )[0];
-
-    console.log("Last Message After Deleting: ", lastMessage.messageContent);
+    console.log("Deleted Message", deletedMessage);
+    console.log("Last Message After Deleting: ", lastMessage);
 
     const conversation = await Conversations.findOneAndUpdate(
       { _id: deletedMessage.conversationId },
@@ -201,12 +222,29 @@ export const deleteMessageController = async (req, res) => {
             message: lastMessage.messageContent,
             senderId: lastMessage.senderId,
             messageType: lastMessage.messageType,
+            messageIv: lastMessage.iv,
           },
         },
       },
       { returnDocument: "after" },
     ).populate("participants", "username profile");
-    console.log("Conversation : ", conversation);
+    await new Promise((resolve, reject) =>
+      io
+        .to(receiverSocketId)
+        .timeout(500)
+        .emit(
+          "deletedMessage",
+          { deletedMessage, conversation },
+          (err, response) => {
+            if (err) {
+              reject(new Error("Failed to Send Message!"));
+              console.log("Failed", err);
+            } else {
+              resolve(response.length > 0 ? response : [false]);
+            }
+          },
+        ),
+    );
     res.status(200).json({
       message: deletedMessage,
       conversation: conversation,
