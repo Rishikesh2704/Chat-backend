@@ -195,11 +195,6 @@ export const logOutController = async (req, res) => {
       secure: true,
       sameSite: "none",
     });
-    res.clearCookie("refreshToken", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-    });
 
     console.log("Logged Out");
     return res.status(200).send({ message: "Logged Out Successfully!" });
@@ -247,8 +242,20 @@ export const refreshTokenController = async (req, res) => {
     isRevoked.refreshTokenHash = newRefreshTokenHash;
     await isRevoked.save();
 
-    res.cookie("accessToken", accessToken);
-    res.cookie("refreshToken", newRefreshToken);
+    res.cookie("accessToken", accessToken,
+       {
+    maxAge: 1000 * 60 * 60 * 24,
+    httpOnly: true,
+    sameSite: "none",
+    secure: true,
+  }
+    );
+    res.cookie("refreshToken", newRefreshToken,{
+    httpOnly: true,
+    sameSite: "none",
+    secure: true,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
     return res.status(200).send({
       message: "Created New AccessToken",
       accessToken,
