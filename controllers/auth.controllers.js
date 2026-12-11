@@ -25,10 +25,7 @@ const validateSignInUser = [
     .isLength({ min: 8 })
     .withMessage("Password should be atleast 8 characters long"),
 
-  body("publicKey")
-    .trim()
-    .notEmpty()
-    .withMessage("PublicKey not provided"),
+  body("publicKey").trim().notEmpty().withMessage("PublicKey not provided"),
 
   body("encryptedPrivateKey")
     .trim()
@@ -72,37 +69,35 @@ export const signUpController = [
         profile,
         publicKey,
         encryptedPrivateKey,
-        salt:privateKeySalt,
+        salt: privateKeySalt,
         iv,
       } = matchedData(req);
       const existingUser = await User.findOne({ email: email });
       if (existingUser) {
         return res.status(400).json({ message: "User Already Exists!" });
       }
-      
+
       const salt = await bcrypt.genSalt(10);
       const hashedPassword = await bcrypt.hash(password, salt);
       const privateKeyObject = {
-        key:encryptedPrivateKey,
-        salt:privateKeySalt,
-        iv:iv
-      }
+        key: encryptedPrivateKey,
+        salt: privateKeySalt,
+        iv: iv,
+      };
       const NewUser = new User({
         email,
         username,
         password: hashedPassword,
         profile,
-        encryptedKey:privateKeyObject
+        encryptedKey: privateKeyObject,
       });
 
       await NewUser.save();
       NewUser["password"] = "";
-      const addPublic = new PublicKey(
-        {
-          user:NewUser.id,
-          publicKey:publicKey,
-        }
-      )
+      const addPublic = new PublicKey({
+        user: NewUser.id,
+        publicKey: publicKey,
+      });
       await addPublic.save();
       const token = await createToken(NewUser.id, res);
       const refToken = await refreshToken(NewUser.id, res);
@@ -150,9 +145,9 @@ export const loginContoller = [
 
       const comparePassword = await bcrypt.compare(password, user.password);
       if (!comparePassword) {
-        return res.status(400).send({message:"wrong password"});
+        return res.status(400).send({ message: "wrong password" });
       }
-      
+
       user["password"] = "";
       await createToken(user.id, res);
       const refToken = await refreshToken(user.id, res);
@@ -173,7 +168,6 @@ export const loginContoller = [
         user: user,
         refreshToken: refToken,
       });
-
     } catch (error) {
       console.log(error);
       res.status(500).send({ error: error });
@@ -196,8 +190,16 @@ export const logOutController = async (req, res) => {
       { returnDocument: "after" },
     );
 
-    res.cookie("accessToken", "");
-    res.cookie("refreshToken", "");
+    res.clearCookie("accessToken", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none",
+    });
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none",
+    });
 
     console.log("Logged Out");
     return res.status(200).send({ message: "Logged Out Successfully!" });
@@ -210,7 +212,7 @@ export const logOutController = async (req, res) => {
 export const refreshTokenController = async (req, res) => {
   const incomingRefreshToken = req.cookies.refreshToken;
   if (!incomingRefreshToken) {
-    res
+    return res
       .status(401)
       .json({ message: "Empty Refresh Token", cookies: req.cookies });
   }
@@ -247,14 +249,16 @@ export const refreshTokenController = async (req, res) => {
 
     res.cookie("accessToken", accessToken);
     res.cookie("refreshToken", newRefreshToken);
-    res.status(200).send({
+    return res.status(200).send({
       message: "Created New AccessToken",
       accessToken,
       refreshTOken: newRefreshToken,
     });
   } catch (error) {
     console.log(error);
-    res.status(500).send({ message: "Internal Server Error" } || error.message);
+    return res
+      .status(500)
+      .send({ message: "Internal Server Error" } || error.message);
   }
 };
 
@@ -272,22 +276,22 @@ export const uploadProfileController = async (req, res) => {
       const publicId = image[length - 1].split(".")[0];
       const deletedFile = await deleteUploadedfile(publicId);
     }
-    const {secure_url:profileUrl} = await uploadFile(req.file.buffer);
+    const { secure_url: profileUrl } = await uploadFile(req.file.buffer);
     const user = await User.findOneAndUpdate(
       { _id: userId },
       { $set: { profile: profileUrl } },
       { returnDocument: "after" },
     );
-    res.status(201).send({ message: "Updated Profile", user:user });
+    res.status(201).send({ message: "Updated Profile", user: user });
   } catch (error) {
     console.log("Error: ", error);
-    res.status(500).send({ message: "Internal Server Error!", error:error });
+    res.status(500).send({ message: "Internal Server Error!", error: error });
   }
 };
 
 export const searchUserController = async (req, res) => {
   try {
-    const requestedUser = req.user
+    const requestedUser = req.user;
     const { u, page } = req.query;
     const LIMIT = 10;
     const SKIP = LIMIT * page;
@@ -299,12 +303,12 @@ export const searchUserController = async (req, res) => {
 
     const searchResponse = await User.find({
       username: { $regex: u, $options: "i" },
-      _id:{$ne:requestedUser._id}
+      _id: { $ne: requestedUser._id },
     });
     // .sort({ createdAt: -1 })
     // .limit(LIMIT)
     // .skip(SKIP);
-    
+
     res.status(200).json({
       users: searchResponse,
     });
