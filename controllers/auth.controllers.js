@@ -209,7 +209,7 @@ export const refreshTokenController = async (req, res) => {
   if (!incomingRefreshToken) {
     return res
       .status(401)
-      .json({ message: "Empty Refresh Token", cookies: req.cookies });
+      .json({ message: "Unauthorized - Empty Refresh Token", cookies: req.cookies });
   }
 
   try {
@@ -218,12 +218,14 @@ export const refreshTokenController = async (req, res) => {
       process.env.JWT_REFRESH_TOKEN_SECRET,
     );
     if (!decodedToken) {
-      throw new Error("Invalid Refresh token");
+      return res
+      .status(401)
+      .json({ message: "Unauthorized - Invalid refresh token", cookies: req.cookies });
     }
     const refreshTokenHash = crypto
       .createHash("sha256")
       .update(incomingRefreshToken)
-      .digest("hex");
+      .digest("hex")
 
     const accessToken = await createToken(decodedToken.userId, res);
     const newRefreshToken = await refreshToken(decodedToken.userId, res);
@@ -237,10 +239,10 @@ export const refreshTokenController = async (req, res) => {
       revoked: false,
     });
     if (!isRevoked) {
-      return res.status(404).send("Invalid Refresh Token");
+      return res.status(401).send("Unauthroized - Revoked Refresh Token");
     }
     isRevoked.refreshTokenHash = newRefreshTokenHash;
-    await isRevoked.save();
+    await isRevoked.save()
 
     res.cookie("accessToken", accessToken,
        {

@@ -10,7 +10,7 @@ export const verifyToken = async(req, res, next) => {
         next()
     } catch (error) {
         console.log(error)
-        res.status(403).send({
+        res.status(401).send({
             message:"Unauthorized"  ,
             error:error
         })
