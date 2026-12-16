@@ -2,255 +2,262 @@ import dotenv from "dotenv";
 import { deleteUploadedfile, uploadFile } from "../utils/cloudinary.js";
 
 import { messageModel } from "../models/messages.model.js";
-import { User } from "../models/user.model.js";
 import { io } from "../utils/socket.js";
 import { groupModel } from "../models/group.model.js";
 import { groupMessageModel } from "../models/groupMessages.model.js";
 import { Conversations } from "../models/conversation.model.js";
+import { asyncTryCatch } from "../utils/asyncTryCatch.js";
+import { AppError } from "../utils/customError.js";
 
 dotenv.config();
 
-export const getUsersController = async (req, res) => {
-  try {
-    const { id } = req.user;
-    const conversations = await Conversations.find({
-      participants: id,
-    }).populate([
-      { path: "participants", select: "username profile email createdAt " },
-      { path: "group", select: "groupName profile roomId admins members" },
-    ]);
+export const getUsersController = asyncTryCatch(async (req, res) => {
+  const { id } = req.user;
+  const conversations = await Conversations.find({
+    participants: id,
+  }).populate([
+    { path: "participants", select: "username profile email createdAt " },
+    { path: "group", select: "groupName profile roomId admins members" },
+  ]);
 
-    const Groups = await groupModel.find({ members: id });
+  const Groups = await groupModel.find({ members: id });
 
-    return res.status(200).send({ Groups, Conversations: conversations });
-  } catch (error) {
-    console.log(error);
-    res.status(500).json({
-      message: "Internal Server Error!",
-    });
+  return res.status(200).send({
+    success: true,
+    status: 200,
+    Groups,
+    Conversations: conversations,
+  });
+});
+
+export const getMessagesController = asyncTryCatch(async (req, res) => {
+  const { _id: myId } = req.user;
+  const { userId: messageRecieverId, skipDocuments } = req.params;
+
+  if (!messageRecieverId) {
+    console.log('Message receiver id: ', messageRecieverId);
+    throw new AppError("Invalid Request - Empty message receiver id", "404");
   }
-};
 
-export const getMessagesController = async (req, res) => {
-  try {
-    const { _id: myId } = req.user;
-    const { userId: messageRecieverId, skipDocuments } = req.params;
-    const groupMessage = await groupMessageModel
-      .find({ groupId: messageRecieverId })
-      .sort({ createdAt: -1 })
-      .limit(15)
-      .skip(skipDocuments);
+  const groupMessage = await groupMessageModel
+    .find({ groupId: messageRecieverId })
+    .sort({ createdAt: -1 })
+    .limit(15)
+    .skip(skipDocuments);
 
-    const previousMessages = await messageModel
-      .find({
-        $or: [
-          { senderId: myId, receiverId: messageRecieverId },
-          { senderId: messageRecieverId, receiverId: myId },
-        ],
-      })
-      .sort({ createdAt: -1 })
-      .limit(15)
-      .skip(skipDocuments);
+  const previousMessages = await messageModel
+    .find({
+      $or: [
+        { senderId: myId, receiverId: messageRecieverId },
+        { senderId: messageRecieverId, receiverId: myId },
+      ],
+    })
+    .sort({ createdAt: -1 })
+    .limit(15)
+    .skip(skipDocuments);
 
-    res.status(200).json({ messages: previousMessages || groupMessage });
-  } catch (error) {
-    console.log(error);
-    res.status(500).json({
-      Message: "Failed to Retreive Messages!",
-      error,
-    });
+  return res.status(200).json({
+    success: true,
+    status: 200,
+    messages: previousMessages || groupMessage,
+  });
+});
+
+export const sendMessagesController = asyncTryCatch(async (req, res) => {
+  const { _id: senderId } = req.user;
+  const { userId: receiverId } = req.params;
+  const {
+    message,
+    key,
+    iv,
+    receiverSocketId,
+    conversationId = null,
+    fileType,
+    fileName,
+    fileSize,
+  } = req.body;
+
+  if (!message && !req.file) {
+    console.log("message: ", message)
+    throw new AppError("Invalid Request - Empty Message", 400);
   }
-};
 
-export const sendMessagesController = async (req, res) => {
-  try {
-    const { _id: senderId } = req.user;
-    const { userId: receiverId } = req.params;
-    const {
-      message,
-      key,
-      iv,
-      receiverSocketId,
-      conversationId = null,
-      fileType,
-      fileName,
-      fileSize,
-    } = req.body;
+  let fileObj;
+  if (req.file) {
+    const response = await uploadFile(req.file?.buffer);
+    fileObj = {
+      name: fileName,
+      url: response.secure_url,
+      type: fileType,
+      size: +fileSize,
+    };
+  }
+  let messageType = req.file ? fileType.split("/")[0] : "text";
+  if (message && req.file) {
+    messageType = `text/${fileType.split("/")[0]}`;
+  }
 
-    let fileObj;
-    if (req.file) {
-      const response = await uploadFile(req.file?.buffer);
-      fileObj = {
-        name: fileName,
-        url: response.secure_url,
-        type: fileType,
-        size: +fileSize,
-      };
-    }
-    console.log("File Type: ", typeof fileType);
-    let messageType = req.file ? fileType.split("/")[0] : "text";
-    if (message && req.file) {
-      messageType = `text/${fileType.split("/")[0]}`;
-    }
-
-    let conversation = new Conversations({
-      participants: [senderId, receiverId],
-      lastMessage: {
-        senderId: senderId,
-        message: message,
-        messageType,
-        messageIv: iv,
-      },
-      unreadMessagesCount: { [senderId]: 0, [receiverId]: 1 },
-    });
-    if (conversationId) {
-      conversation = await Conversations.findOneAndUpdate(
-        { _id: conversationId },
-        {
-          $set: {
-            lastMessage: {
-              message: message,
-              senderId: senderId,
-              messageType: messageType,
-              messageIv: iv,
-            },
-          },
-          $inc: {
-            [`unreadMessagesCount.${receiverId}`]: 1,
-          },
-        },
-        { returnDocument: "after" },
-      );
-    }
-
-    conversation.populate("participants", "username profile");
-    await conversation.save();
-    console.log("File Obj: ", fileObj, "\nMessage Type: ", messageType);
-    const newMessage = new messageModel({
-      senderId,
-      receiverId,
-      conversationId: conversation._id,
+  let conversation = new Conversations({
+    participants: [senderId, receiverId],
+    lastMessage: {
+      senderId: senderId,
+      message: message,
       messageType,
-      messageContent: message,
-      iv,
-      seen: false,
-      file: fileObj,
-      reactions: "",
-    });
+      messageIv: iv,
+    },
+    unreadMessagesCount: { [senderId]: 0, [receiverId]: 1 },
+  });
 
-    const savedMessage = await newMessage.save();
-    // console.log("Receiver SocketId: ", receiverSocketId);
-
-    await new Promise((resolve, reject) =>
-      io
-        .to(receiverSocketId)
-        .timeout(500)
-        .emit(
-          "privateMessage",
-          { savedMessage, conversation, key, iv },
-          (err, response) => {
-            if (err) {
-              reject(new Error("Failed to Sent Message!"));
-              console.log("Failed", err);
-            } else {
-              resolve(response.length > 0 ? response : [false]);
-            }
-          },
-        ),
-    );
-
-    res.status(201).json({
-      message: "Message Sent Successfully",
-      newMessage,
-      conversation,
-    });
-  } catch (error) {
-    console.log("Error:", error);
-    res.status(500).json({
-      Message: error.message || "Couldn't Send Message",
-      error,
-    });
-  }
-};
-
-export const deleteMessageController = async (req, res) => {
-  try {
-    const { _id: userId } = req.user;
-    const { messageId } = req.params;
-    const { receiverSocketId } = req.body;
-    const deletedMessage = await messageModel.findOneAndDelete(
-      {
-        $and: [{ senderId: userId }, { _id: messageId }],
-      },
-      { returnDocument: "after" },
-    );
-    if (deletedMessage && deletedMessage.image) {
-      const image = deletedMessage.image.split("/");
-      const length = image.length;
-      const publicId = image[length - 1].split(".")[0];
-      await deleteUploadedfile(publicId);
-    }
-    const lastMessage = (
-      await messageModel
-        .find({
-          $or: [
-            {
-              $or: [
-                { senderId: userId },
-                { receiverId: deletedMessage.receiverId },
-              ],
-            },
-            {
-              $or: [
-                { senderId: deletedMessage.receiverId  },
-                { receiverId: userId},
-              ],
-            },
-          ],
-        })
-        .sort({ createdAt: -1 })
-        .limit(1)
-    )[0];
-    console.log("Deleted Message", deletedMessage);
-    console.log("Last Message After Deleting: ", lastMessage);
-
-    const conversation = await Conversations.findOneAndUpdate(
-      { _id: deletedMessage.conversationId },
+  if (conversationId) {
+    conversation = await Conversations.findOneAndUpdate(
+      { _id: conversationId },
       {
         $set: {
           lastMessage: {
-            message: lastMessage.messageContent,
-            senderId: lastMessage.senderId,
-            messageType: lastMessage.messageType,
-            messageIv: lastMessage.iv,
+            message: message,
+            senderId: senderId,
+            messageType: messageType,
+            messageIv: iv,
           },
+        },
+        $inc: {
+          [`unreadMessagesCount.${receiverId}`]: 1,
         },
       },
       { returnDocument: "after" },
-    ).populate("participants", "username profile");
-    await new Promise((resolve, reject) =>
-      io
-        .to(receiverSocketId)
-        .timeout(500)
-        .emit(
-          "deletedMessage",
-          { deletedMessage, conversation },
-          (err, response) => {
-            if (err) {
-              reject(new Error("Failed to Send Message!"));
-              console.log("Failed", err);
-            } else {
-              resolve(response.length > 0 ? response : [false]);
-            }
-          },
-        ),
     );
-    res.status(200).json({
-      message: deletedMessage,
-      conversation: conversation,
-    });
-  } catch (error) {
-    console.log(error);
-    res.status(500).json({ message: "Internal Server Error" });
   }
-};
+
+  conversation.populate("participants", "username profile");
+  await conversation.save();
+  const newMessage = new messageModel({
+    senderId,
+    receiverId,
+    conversationId: conversation._id,
+    messageType,
+    messageContent: message,
+    iv,
+    seen: false,
+    file: fileObj,
+    reactions: "",
+  });
+
+  const savedMessage = await newMessage.save();
+
+  await new Promise((resolve, reject) =>
+    io
+      .to(receiverSocketId)
+      .timeout(1000)
+      .emit(
+        "privateMessage",
+        { savedMessage, conversation, key, iv },
+        (err, response) => {
+          if (err) {
+            reject(
+              new AppError("Socket Timeout: Failed to Send Message!", 408),
+            );
+            console.log("Failed", err);
+          } else {
+            resolve(response.length > 0 ? response : [false]);
+          }
+        },
+      ),
+  );
+
+  res.status(201).json({
+    success: true,
+    status: 201,
+    message: "Message Sent Successfully",
+    newMessage,
+    conversation,
+  });
+});
+
+export const deleteMessageController = asyncTryCatch(async (req, res) => {
+  const { _id: userId } = req.user;
+  const { messageId } = req.params;
+  const { receiverSocketId } = req.body;
+
+  if (!messageId) {
+    console.log("message id:", messageId)
+    throw new AppError("Invalid Request - Empty message id", 400);
+  }
+  if (!receiverSocketId) {
+    console.log('receiver socket id: ', receiverSocketId);
+    throw new AppError("Invalid Request - Empty receiver socket id: ", 400);
+  }
+
+  const deletedMessage = await messageModel.findOneAndDelete(
+    {
+      $and: [{ senderId: userId }, { _id: messageId }],
+    },
+    { returnDocument: "after" },
+  );
+
+  if (deletedMessage && deletedMessage.image) {
+    const image = deletedMessage.image.split("/");
+    const length = image.length;
+    const publicId = image[length - 1].split(".")[0];
+    await deleteUploadedfile(publicId);
+  }
+
+  const lastMessage = (
+    await messageModel
+      .find({
+        $or: [
+          {
+            $or: [
+              { senderId: userId },
+              { receiverId: deletedMessage.receiverId },
+            ],
+          },
+          {
+            $or: [
+              { senderId: deletedMessage.receiverId },
+              { receiverId: userId },
+            ],
+          },
+        ],
+      })
+      .sort({ createdAt: -1 })
+      .limit(1)
+  )[0];
+
+  const conversation = await Conversations.findOneAndUpdate(
+    { _id: deletedMessage.conversationId },
+    {
+      $set: {
+        lastMessage: {
+          message: lastMessage.messageContent,
+          senderId: lastMessage.senderId,
+          messageType: lastMessage.messageType,
+          messageIv: lastMessage.iv,
+        },
+      },
+    },
+    { returnDocument: "after" },
+  ).populate("participants", "username profile");
+
+  await new Promise((resolve, reject) =>
+    io
+      .to(receiverSocketId)
+      .timeout(500)
+      .emit(
+        "deletedMessage",
+        { deletedMessage, conversation },
+        (err, response) => {
+          if (err) {
+            reject(new AppError("Socket TimeOut: Failed to Send Message", 408));
+          } else {
+            resolve(response.length > 0 ? response : [false]);
+          }
+        },
+      ),
+  );
+  res.status(200).json({
+    success: true,
+    status: 200,
+    message: deletedMessage,
+    conversation: conversation,
+  });
+});

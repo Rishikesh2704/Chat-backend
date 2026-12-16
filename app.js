@@ -16,6 +16,7 @@ import { Conversations } from "./models/conversation.model.js";
 import { PublicKey } from "./models/publicKeys.model.js";
 import { Call } from "./models/call.model.js";
 import { callRouter } from "./routers/call.js";
+import { errorhandler } from "./middlewares/errorHandler.js";
 // import { corsOptions } from "./utils/corsOptions.js";
 
 const PORT = 3000;
@@ -319,6 +320,18 @@ io.on("connection", (socket) => {
 
   socket.on("reconnect ", (error) => console.log("ReConnect:", error));
 });
+
+app.use(errorhandler);
+
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught Exception Error: ', error)
+  process.exit(1);
+})
+
+process.on('unhandledRejection', (error) => {
+  console.error('Unhandled rejection: ', error);
+  process.exit(1);
+})
 
 server.listen(PORT, () => {
   connectDb();
