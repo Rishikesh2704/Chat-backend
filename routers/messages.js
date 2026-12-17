@@ -6,7 +6,7 @@ import { verifyToken } from "../middlewares/verifyToken.js";
 const messagesRouter = Router();
 
 messagesRouter.get('/users', verifyToken , getUsersController)
-messagesRouter.get('/:userId/:skipDocuments', verifyToken, getMessagesController)
+messagesRouter.get('/:userId', verifyToken, getMessagesController)
 
 messagesRouter.post('/sendMessage/:userId', [verifyToken, upload.single('fileBlob')], sendMessagesController)
 

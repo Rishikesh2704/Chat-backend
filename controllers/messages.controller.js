@@ -32,34 +32,65 @@ export const getUsersController = asyncTryCatch(async (req, res) => {
 
 export const getMessagesController = asyncTryCatch(async (req, res) => {
   const { _id: myId } = req.user;
-  const { userId: messageRecieverId, skipDocuments } = req.params;
+  const { userId: messageRecieverId } = req.params;
+  const { beforeId } = req.query;
+  const LIMIT = 15;
+  // const skip = (page - 1) * limit;
 
   if (!messageRecieverId) {
-    console.log('Message receiver id: ', messageRecieverId);
+    console.log("Message receiver id: ", messageRecieverId);
     throw new AppError("Invalid Request - Empty message receiver id", "404");
   }
 
-  const groupMessage = await groupMessageModel
-    .find({ groupId: messageRecieverId })
-    .sort({ createdAt: -1 })
-    .limit(15)
-    .skip(skipDocuments);
+  // const groupMessage = await groupMessageModel
+  //   .find({ groupId: messageRecieverId })
+  //   .sort({ createdAt: -1 })
+  //   .skip(skip)
+  //   .limit(limit)
+  //   .lean();
 
-  const previousMessages = await messageModel
-    .find({
-      $or: [
-        { senderId: myId, receiverId: messageRecieverId },
-        { senderId: messageRecieverId, receiverId: myId },
-      ],
-    })
-    .sort({ createdAt: -1 })
-    .limit(15)
-    .skip(skipDocuments);
+  // const messageFilter = {
+  //   $or: [
+  //     { senderId: myId, receiverId: messageRecieverId },
+  //     { senderId: messageRecieverId, receiverId: myId },
+  //   ],
+  // };
+  // const [messageDocs, total] = await Promise.all([
+  //   await messageModel
+  //     .find(messageFilter)
+  //     .sort({ createdAt: -1 })
+  //     .skip(skip)
+  //     .limit(limit)
+  //     .lean(),
 
+  //   await messageModel.countDocuments(messageFilter),
+  // ]);
+
+  let query = {
+    $or: [
+      { senderId: myId, receiverId: messageRecieverId },
+      { senderId: messageRecieverId, receiverId: myId },
+    ],
+  };
+
+  if (beforeId) {
+    query= {_id :{ $lt: beforeId }};
+  }
+  
+  const messageDocs = await messageModel
+    .find(query)
+    .sort({ _id: -1 })
+    .limit(LIMIT+1)
+    .lean();
+  const hasNextPage = messageDocs.length > LIMIT;
+  if (hasNextPage) messageDocs.pop();
+  const nextCursor = messageDocs.at(-1 );
+  
   return res.status(200).json({
     success: true,
     status: 200,
-    messages: previousMessages || groupMessage,
+    messages: messageDocs || groupMessage,
+    nextCursor: hasNextPage ? nextCursor._id : null,
   });
 });
 
@@ -78,7 +109,7 @@ export const sendMessagesController = asyncTryCatch(async (req, res) => {
   } = req.body;
 
   if (!message && !req.file) {
-    console.log("message: ", message)
+    console.log("message: ", message);
     throw new AppError("Invalid Request - Empty Message", 400);
   }
 
@@ -179,12 +210,8 @@ export const deleteMessageController = asyncTryCatch(async (req, res) => {
   const { receiverSocketId } = req.body;
 
   if (!messageId) {
-    console.log("message id:", messageId)
+    console.log("message id:", messageId);
     throw new AppError("Invalid Request - Empty message id", 400);
-  }
-  if (!receiverSocketId) {
-    console.log('receiver socket id: ', receiverSocketId);
-    throw new AppError("Invalid Request - Empty receiver socket id: ", 400);
   }
 
   const deletedMessage = await messageModel.findOneAndDelete(
@@ -238,22 +265,25 @@ export const deleteMessageController = asyncTryCatch(async (req, res) => {
     { returnDocument: "after" },
   ).populate("participants", "username profile");
 
-  await new Promise((resolve, reject) =>
-    io
-      .to(receiverSocketId)
-      .timeout(500)
-      .emit(
-        "deletedMessage",
-        { deletedMessage, conversation },
-        (err, response) => {
-          if (err) {
-            reject(new AppError("Socket TimeOut: Failed to Send Message", 408));
-          } else {
-            resolve(response.length > 0 ? response : [false]);
-          }
-        },
-      ),
-  );
+  receiverSocketId &&
+    (await new Promise((resolve, reject) =>
+      io
+        .to(receiverSocketId)
+        .timeout(500)
+        .emit(
+          "deletedMessage",
+          { deletedMessage, conversation },
+          (err, response) => {
+            if (err) {
+              reject(
+                new AppError("Socket TimeOut: Failed to Send Message", 408),
+              );
+            } else {
+              resolve(response.length > 0 ? response : [false]);
+            }
+          },
+        ),
+    ));
   res.status(200).json({
     success: true,
     status: 200,
