@@ -14,9 +14,9 @@ export const timeoutRequest = (delay = 5000) => {
     res.on("close", onClientClose);
     res.on("finish", () => res.off("close", onClientClose));
 
-    req.signal = AbortSignal.any([clientAbortController.signal, timeoutSignal]);
+    req.abortSignal = AbortSignal.any([clientAbortController.signal, timeoutSignal]);
     timeoutSignal.addEventListener(
-      "abort",
+      "abort",  
       () => {
         if (!res.headersSent) {
           throw new AppError("Request timed out", 504);

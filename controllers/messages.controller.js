@@ -36,9 +36,7 @@ export const getMessagesController = asyncTryCatch(async (req, res) => {
   const { beforeId } = req.query;
   const LIMIT = 15;
   // const skip = (page - 1) * limit;
-  const abortController = new AbortController();
-
-  req.on('aborted', () => console.log("Aborted"))
+  
 
   if (!messageRecieverId) {
     console.log("Message receiver id: ", messageRecieverId);
@@ -67,6 +65,7 @@ export const getMessagesController = asyncTryCatch(async (req, res) => {
     .find(query)
     .sort({ _id: -1 })
     .limit(LIMIT + 1)
+    .setOptions({signal:req.abortSignal})
     .lean();
   const hasNextPage = messageDocs.length > LIMIT;
 
