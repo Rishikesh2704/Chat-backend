@@ -1,5 +1,4 @@
 import cookies from "cookie-parser";
-import dotenv from "dotenv/config";
 import cors from "cors";
 import express from "express";
 
@@ -17,7 +16,7 @@ import { PublicKey } from "./models/publicKeys.model.js";
 import { Call } from "./models/call.model.js";
 import { callRouter } from "./routers/call.js";
 import { errorhandler } from "./middlewares/errorHandler.js";
-// import { corsOptions } from "./utils/corsOptions.js";
+import { timeoutRequest } from "./middlewares/timeoutRequest.js";
 
 const PORT = 3000;
 
@@ -42,13 +41,14 @@ app.get("/", (req, res) => {
   res.send("<h2>Hello</h2>");
 });
 
-app.get("/search", verifyToken, searchUserController);
 
+app.use(timeoutRequest(5000));
 app.use("/auth", authRouter);
 app.use("/messages", messagesRouter);
 app.use("/call", callRouter);
 app.use("/group", groupRouter);
 
+app.get("/search", verifyToken, searchUserController);
 app.get("/users/publicKey/:userId", verifyToken, async (req, res) => {
   const { userId } = req.params;
   try {

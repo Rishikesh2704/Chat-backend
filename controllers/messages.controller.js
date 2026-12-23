@@ -36,6 +36,9 @@ export const getMessagesController = asyncTryCatch(async (req, res) => {
   const { beforeId } = req.query;
   const LIMIT = 15;
   // const skip = (page - 1) * limit;
+  const abortController = new AbortController();
+
+  req.on('aborted', () => console.log("Aborted"))
 
   if (!messageRecieverId) {
     console.log("Message receiver id: ", messageRecieverId);
@@ -49,23 +52,6 @@ export const getMessagesController = asyncTryCatch(async (req, res) => {
   //   .limit(limit)
   //   .lean();
 
-  // const messageFilter = {
-  //   $or: [
-  //     { senderId: myId, receiverId: messageRecieverId },
-  //     { senderId: messageRecieverId, receiverId: myId },
-  //   ],
-  // };
-  // const [messageDocs, total] = await Promise.all([
-  //   await messageModel
-  //     .find(messageFilter)
-  //     .sort({ createdAt: -1 })
-  //     .skip(skip)
-  //     .limit(limit)
-  //     .lean(),
-
-  //   await messageModel.countDocuments(messageFilter),
-  // ]);
-
   let query = {
     $or: [
       { senderId: myId, receiverId: messageRecieverId },
@@ -73,19 +59,21 @@ export const getMessagesController = asyncTryCatch(async (req, res) => {
     ],
   };
 
-  if (beforeId) {
-    query= {_id :{ $lt: beforeId }};
+  if(beforeId){
+    query = {_id:{$lt:beforeId}};
   }
-  
+
   const messageDocs = await messageModel
     .find(query)
     .sort({ _id: -1 })
-    .limit(LIMIT+1)
+    .limit(LIMIT + 1)
     .lean();
   const hasNextPage = messageDocs.length > LIMIT;
+
   if (hasNextPage) messageDocs.pop();
-  const nextCursor = messageDocs.at(-1 );
-  
+
+  const nextCursor = messageDocs.at(-1);
+
   return res.status(200).json({
     success: true,
     status: 200,
