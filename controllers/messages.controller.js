@@ -15,10 +15,12 @@ export const getUsersController = asyncTryCatch(async (req, res) => {
   const { id } = req.user;
   const conversations = await Conversations.find({
     participants: id,
-  }).populate([
-    { path: "participants", select: "username profile email createdAt " },
-    { path: "group", select: "groupName profile roomId admins members" },
-  ]);
+  })
+    .setOptions({ signal: req.abortSignal })
+    .populate([
+      { path: "participants", select: "username profile email createdAt " },
+      { path: "group", select: "groupName profile roomId admins members" },
+    ]);
 
   const Groups = await groupModel.find({ members: id });
 
@@ -36,7 +38,6 @@ export const getMessagesController = asyncTryCatch(async (req, res) => {
   const { beforeId } = req.query;
   const LIMIT = 15;
   // const skip = (page - 1) * limit;
-  
 
   if (!messageRecieverId) {
     console.log("Message receiver id: ", messageRecieverId);
@@ -57,15 +58,15 @@ export const getMessagesController = asyncTryCatch(async (req, res) => {
     ],
   };
 
-  if(beforeId){
-    query = {_id:{$lt:beforeId}};
+  if (beforeId) {
+    query = { _id: { $lt: beforeId } };
   }
 
   const messageDocs = await messageModel
     .find(query)
     .sort({ _id: -1 })
     .limit(LIMIT + 1)
-    .setOptions({signal:req.abortSignal})
+    .setOptions({ signal: req.abortSignal })
     .lean();
   const hasNextPage = messageDocs.length > LIMIT;
 
@@ -143,7 +144,7 @@ export const sendMessagesController = asyncTryCatch(async (req, res) => {
         },
       },
       { returnDocument: "after" },
-    );
+    ).setOptions({ signal: req.abortSignal });
   }
 
   conversation.populate("participants", "username profile");
@@ -201,12 +202,14 @@ export const deleteMessageController = asyncTryCatch(async (req, res) => {
     throw new AppError("Invalid Request - Empty message id", 400);
   }
 
-  const deletedMessage = await messageModel.findOneAndDelete(
-    {
-      $and: [{ senderId: userId }, { _id: messageId }],
-    },
-    { returnDocument: "after" },
-  );
+  const deletedMessage = await messageModel
+    .findOneAndDelete(
+      {
+        $and: [{ senderId: userId }, { _id: messageId }],
+      },
+      { returnDocument: "after" },
+    )
+    .setOptions({ signal: req.abortSignal });
 
   if (deletedMessage && deletedMessage.image) {
     const image = deletedMessage.image.split("/");
@@ -250,7 +253,9 @@ export const deleteMessageController = asyncTryCatch(async (req, res) => {
       },
     },
     { returnDocument: "after" },
-  ).populate("participants", "username profile");
+  )
+    .setOptions({ signal: req.abortSignal })
+    .populate("participants", "username profile");
 
   receiverSocketId &&
     (await new Promise((resolve, reject) =>
@@ -263,7 +268,7 @@ export const deleteMessageController = asyncTryCatch(async (req, res) => {
           (err, response) => {
             if (err) {
               reject(
-                new AppError("Socket TimeOut: Failed to Send Message", 408),
+                new AppError("Socket Timeout: Failed to get ack message", 408),
               );
             } else {
               resolve(response.length > 0 ? response : [false]);

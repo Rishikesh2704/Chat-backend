@@ -16,19 +16,23 @@ export const getMemberDetails = asyncTryCatch(async (req, res) => {
   }
 
   const groupMembers = (
-    await groupModel.findOne({ _id: groupId }, { members: 1, _id: 0 })
+    await groupModel
+      .findOne({ _id: groupId }, { members: 1, _id: 0 })
+      .setOptions({ signal: req.abortSignal })
   ).members;
 
   if (!groupMembers) throw new AppError("Group does not exist", 404);
 
   const memberDetails = await Promise.all(
-    groupMembers.map((member) => {
-      const request = User.findOne(
-        { _id: member },
-        { username: 1, profile: 1, _id: 1 },
-      );
-      return request;
-    }),
+    groupMembers
+      .map((member) => {
+        const request = User.findOne(
+          { _id: member },
+          { username: 1, profile: 1, _id: 1 },
+        );
+        return request;
+      })
+      .setOptions({ signal: req.abortSignal }),
   );
 
   return res
@@ -71,9 +75,11 @@ export const addMemberController = asyncTryCatch(async (req, res) => {
       400,
     );
   }
-  const group = await groupModel.findOne({
-    $and: [{ _id: groupId }, { admins: userId }],
-  });
+  const group = await groupModel
+    .findOne({
+      $and: [{ _id: groupId }, { admins: userId }],
+    })
+    .setOptions({ signal: req.abortSignal });
 
   if (!group) {
     throw new AppError("Group not found", 404);
@@ -113,19 +119,23 @@ export const removeMemberController = asyncTryCatch(async (req, res) => {
     );
   }
 
-  const group = await groupModel.findOne({
-    $and: [{ _id: groupId }, { admins: userId }],
-  });
+  const group = await groupModel
+    .findOne({
+      $and: [{ _id: groupId }, { admins: userId }],
+    })
+    .setOptions({ signal: req.abortSignal });
 
   if (!group) {
     throw new AppError("Group not found", 404);
   }
 
-  const afterRemovingMember = await groupModel.updateOne(
-    { _id: groupId },
-    { $pullAll: { members: memberId } },
-    { returnDocument: "after" },
-  );
+  const afterRemovingMember = await groupModel
+    .updateOne(
+      { _id: groupId },
+      { $pullAll: { members: memberId } },
+      { returnDocument: "after" },
+    )
+    .setOptions({ signal: req.abortSignal });
 
   return res.status(200).send({
     succes: true,
@@ -144,10 +154,9 @@ export const leaveGroupController = asyncTryCatch(async (req, res) => {
     throw new AppError("Invalid Request - Invalid group id", 404);
   }
 
-  const afterLeavingGroup = await groupModel.updateOne(
-    { _id: groupId },
-    { $pull: { members: userId } },
-  );
+  const afterLeavingGroup = await groupModel
+    .updateOne({ _id: groupId }, { $pull: { members: userId } })
+    .setOptions({ signal: req.abortSignal });
 
   return res.status(201).json({
     success: true,
@@ -179,10 +188,9 @@ export const sendGroupMessageController = asyncTryCatch(async (req, res) => {
 
   const messageType = imageUrl !== undefined ? "image" : "text";
 
-  const groupMembers = await groupModel.find(
-    { _id: groupId },
-    { members: 1, _id: 0 },
-  );
+  const groupMembers = await groupModel
+    .find({ _id: groupId }, { members: 1, _id: 0 })
+    .setOptions({ signal: req.abortSignal });
 
   if (!groupMembers) throw new AppError("Group not found", 404);
 
@@ -208,7 +216,7 @@ export const sendGroupMessageController = asyncTryCatch(async (req, res) => {
         },
       },
       { returnDocument: "after" },
-    );
+    ).setOptions({ signal: req.abortSignal });
   }
 
   conversation.populate("participants", "username profile");
@@ -253,9 +261,11 @@ export const deleteGroupMessageController = asyncTryCatch(async (req, res) => {
     throw new AppError("Invalid Request - invalid messageId", 400);
   }
 
-  const foundMessage = await groupMessageModel.findOneAndDelete({
-    _id: messageId,
-  });
+  await groupMessageModel
+    .findOneAndDelete({
+      _id: messageId,
+    })
+    .setOptions({ signal: req.abortSignal });
 
   return res.status(200).json("Deleted Message Successfully");
 });

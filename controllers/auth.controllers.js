@@ -74,7 +74,7 @@ export const signUpController = [
       iv,
     } = matchedData(req);
 
-    const existingUser = await User.findOne({ email: email });
+    const existingUser = await User.findOne({ email: email }).setOptions({ signal: req.abortSignal });
 
     if (existingUser) {
       throw new AppError("user already exists", 400);
@@ -139,7 +139,7 @@ export const loginContoller = [
     }
 
     const { email, password } = matchedData(req);
-    const user = await User.findOne({ email: email });
+    const user = await User.findOne({ email: email }).setOptions({ signal: req.abortSignal });
     if (!user) {
       throw new AppError("user not found", 400);
     }
@@ -191,7 +191,7 @@ export const logOutController = async (req, res) => {
     { refreshTokenHash },
     { $set: { revoked: true } },
     { returnDocument: "after" },
-  );
+  ).setOptions({ signal: req.abortSignal });
 
   res.clearCookie("accessToken", {
     httpOnly: true,
@@ -236,7 +236,7 @@ export const refreshTokenController = asyncTryCatch(async (req, res) => {
   const isRevoked = await sessionModel.findOne({
     refreshTokenHash,
     revoked: false,
-  });
+  }).setOptions({ signal: req.abortSignal });
 
   if (!isRevoked) {
     throw new AppError("Unauthroized - Revoked Refresh Token", 401);
@@ -287,7 +287,8 @@ export const uploadProfileController = asyncTryCatch(async (req, res) => {
     { _id: userId },
     { $set: { profile: profileUrl } },
     { returnDocument: "after" },
-  );
+  ).setOptions({ signal: req.abortSignal });
+
   res.status(201).send({
     success: true,
     status: 201,
@@ -310,7 +311,7 @@ export const searchUserController = asyncTryCatch(async (req, res) => {
   const searchResponse = await User.find({
     username: { $regex: u, $options: "i" },
     _id: { $ne: requestedUser._id },
-  });
+  }).setOptions({ signal: req.abortSignal });
   // .sort({ createdAt: -1 })
   // .limit(LIMIT)
   // .skip(SKIP);

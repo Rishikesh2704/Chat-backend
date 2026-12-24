@@ -36,7 +36,7 @@ export const getCallLogsController = asyncTryCatch(async (req, res) => {
   }).populate([
     { path: "receiverId", select: "username profile " },
     { path: "callerId", select: "username profile " },
-  ]);
+  ]).setOptions({ signal: req.abortSignal });
 
   return res
     .status(200)
